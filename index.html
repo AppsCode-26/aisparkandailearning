@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>🧠 AI Playground — Teachable AI & Spark</title>
+
+<!--
+  ════════════════════════════════════════════════════════════════════════
+  TEACHABLE AI  —  a tiny "AI" that starts out knowing NOTHING.
+  ════════════════════════════════════════════════════════════════════════
+  It learns ONLY from the examples you give it. When you ask a question, it
+  finds the taught example that means the most-similar thing and repeats that
+  answer — showing you exactly which example it matched and how confident it
+  is.
+
+  • No API keys.  • No server needed.  • Works offline after the first load.
+  • Everything runs inside the web browser.
+
+  HOW TO RUN IT
+  -------------
+  Easiest: just double-click this file to open it in a web browser.
+  If the "AI brain" won't load that way (some browsers block local files
+  from loading code), open a terminal in this folder and run ONE of these,
+  then visit the address it prints (usually http://localhost:8000):
+
+      python3 -m http.server 8000
+      npx serve
+
+  The very first load downloads a small AI model (~25 MB) from the internet.
+  After that the browser remembers it, so it works with no internet at all.
+  ════════════════════════════════════════════════════════════════════════
+-->
+
+<!-- A friendly little robot favicon, drawn inline so there's no extra file -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>" />
+
+<style>
+  /* ---- Friendly, kid-sized look. Big text, big buttons, soft colors. ---- */
+  :root {
+    --indigo: #4f46e5;
+    --sky:    #0284c7;
+    --violet: #7c3aed;
+    --ink:    #1e293b;
+    --muted:  #64748b;
+    --line:   #e2e8f0;
+    --high:   #16a34a;  /* confident  = green  */
+    --med:    #d97706;  /* unsure     = amber  */
+    --low:    #dc2626;  /* wild guess = red    */
+    --teal:   #0d7c82;  /* Spark's signature color */
+    --radius: 20px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: linear-gradient(160deg, #eef2ff 0%, #faf5ff 55%, #fdf2f8 100%);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+
+  header {
+    text-align: center;
+    padding: 28px 20px 8px;
+  }
+  header h1 {
+    font-size: clamp(28px, 5vw, 44px);
+    margin: 0 0 6px;
+  }
+  header p.tagline {
+    font-size: clamp(15px, 2.5vw, 20px);
+    color: var(--muted);
+    margin: 0 auto;
+    max-width: 680px;
+  }
+
+  /* The status pill that says "loading" / "ready" / "error". */
+  #status {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px auto 0;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 15px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.12);
+  }
+  #status.loading { color: var(--indigo); }
+  #status.ready   { color: var(--high); }
+  #status.error   { color: var(--low); }
+  .spinner {
+    width: 16px; height: 16px;
+    border: 3px solid #c7d2fe;
+    border-top-color: var(--indigo);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* "How does it think?" explainer for curious students. */
+  details.explainer {
+    max-width: 760px;
+    margin: 18px auto 0;
+    background: #ffffffcc;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 4px 20px;
+  }
+  details.explainer summary {
+    cursor: pointer;
+    font-weight: 700;
+    padding: 12px 0;
+    font-size: 16px;
+    color: var(--indigo);
+  }
+  details.explainer p { margin: 8px 0 16px; color: #334155; }
+
+  main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    max-width: 1100px;
+    margin: 26px auto;
+    padding: 0 20px 60px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: 0 10px 30px rgba(30, 41, 59, 0.08);
+  }
+  .card.teach { border-top: 8px solid var(--sky); }
+  .card.ask   { border-top: 8px solid var(--violet); }
+
+  .card h2 {
+    margin: 0 0 4px;
+    font-size: 26px;
+  }
+  .card .hint { color: var(--muted); margin: 0 0 18px; font-size: 15px; }
+
+  label {
+    display: block;
+    font-weight: 700;
+    margin: 14px 0 6px;
+    font-size: 15px;
+  }
+
+  input[type="text"] {
+    width: 100%;
+    font-size: 19px;
+    padding: 14px 16px;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input[type="text"]:focus { border-color: var(--indigo); }
+
+  button {
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    border: none;
+    border-radius: 14px;
+    padding: 14px 20px;
+    cursor: pointer;
+    transition: transform 0.08s, filter 0.15s, box-shadow 0.15s;
+  }
+  button:active { transform: translateY(1px) scale(0.99); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .btn-primary {
+    width: 100%;
+    margin-top: 16px;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(2, 132, 199, 0.3);
+  }
+  .card.teach .btn-primary { background: var(--sky); }
+  .card.ask   .btn-primary { background: var(--violet); box-shadow: 0 6px 16px rgba(124, 58, 237, 0.3); }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+
+  /* Small utility buttons (save / load / starter / forget). */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--line);
+  }
+  .btn-small {
+    font-size: 14px;
+    padding: 10px 14px;
+    background: #f1f5f9;
+    color: #334155;
+  }
+  .btn-small:hover { background: #e2e8f0; }
+  .btn-small.danger { background: #fee2e2; color: var(--low); }
+  .btn-small.danger:hover { background: #fecaca; }
+
+  /* The list of taught examples ("what it knows"). */
+  .known-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: 26px;
+  }
+  .known-head h3 { margin: 0; font-size: 19px; }
+  #known-list { list-style: none; margin: 12px 0 0; padding: 0; }
+  #known-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    animation: pop 0.18s ease-out;
+  }
+  @keyframes pop { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #known-list .qa { flex: 1; font-size: 15px; word-break: break-word; }
+  #known-list .qa .q { font-weight: 700; }
+  #known-list .qa .arrow { color: var(--muted); margin: 0 6px; }
+  #known-list .qa .a { color: var(--sky); font-weight: 700; }
+  #known-list .del {
+    background: #fff;
+    border: 1px solid var(--line);
+    color: var(--low);
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    font-size: 16px;
+    padding: 0;
+    flex: none;
+  }
+  #known-list .del:hover { background: #fee2e2; }
+  .empty-note {
+    color: var(--muted);
+    font-style: italic;
+    padding: 14px 0;
+  }
+
+  /* The answer area on the "Ask" side. */
+  #answer-area { margin-top: 18px; }
+  .answer-card {
+    border-radius: 16px;
+    padding: 20px;
+    border: 2px solid var(--line);
+    animation: pop 0.2s ease-out;
+  }
+  .answer-card.high { border-color: #bbf7d0; background: #f0fdf4; }
+  .answer-card.med  { border-color: #fde68a; background: #fffbeb; }
+  .answer-card.low  { border-color: #fecaca; background: #fef2f2; }
+
+  .changed-badge {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 700;
+    background: var(--violet);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+
+  .asked-q { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+  .asked-q b { color: var(--ink); }
+
+  .answer-label { font-size: 14px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+  .answer-big {
+    font-size: clamp(30px, 6vw, 46px);
+    font-weight: 800;
+    margin: 2px 0 14px;
+    word-break: break-word;
+  }
+  .answer-card.high .answer-big { color: var(--high); }
+  .answer-card.med  .answer-big { color: var(--med); }
+  .answer-card.low  .answer-big { color: var(--low); }
+
+  .conf-row { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .conf-name { font-weight: 700; }
+  .conf-pct  { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .conf-bar {
+    height: 16px;
+    background: #e5e7eb;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .conf-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+  .answer-card.high .conf-fill { background: var(--high); }
+  .answer-card.med  .conf-fill { background: var(--med); }
+  .answer-card.low  .conf-fill { background: var(--low); }
+
+  .warn-banner {
+    margin-top: 14px;
+    background: #fff;
+    border: 2px dashed var(--low);
+    color: #7f1d1d;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-weight: 600;
+  }
+
+  .why {
+    margin-top: 16px;
+    background: #ffffffaa;
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .why p { margin: 0 0 8px; }
+  .matched-box {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+  .matched-box .q { font-weight: 700; }
+  .matched-box .arrow { color: var(--muted); margin: 0 6px; }
+  .matched-box .a { color: var(--sky); font-weight: 700; }
+
+  details.runners { margin-top: 14px; }
+  details.runners summary { cursor: pointer; font-weight: 700; color: var(--indigo); }
+  .runner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 10px;
+    margin-top: 10px;
+    font-size: 14px;
+  }
+  .runner .r-qa { color: #334155; }
+  .runner .r-pct { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--muted); }
+  .runner .r-bar { grid-column: 1 / -1; height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+  .runner .r-fill { height: 100%; background: #94a3b8; border-radius: 999px; }
+
+  .placeholder {
+    text-align: center;
+    color: var(--muted);
+    padding: 30px 10px;
+  }
+  .placeholder .big-emoji { font-size: 54px; display: block; margin-bottom: 8px; }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    padding: 0 20px 40px;
+  }
+
+  /* ════════════════ TAB BAR (top of page) ════════════════
+     Two clickable tabs switch between the two AIs. */
+  .tabbar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .tabbar__inner {
+    max-width: 1100px; margin: 0 auto;
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; flex-wrap: wrap;
+  }
+  .tabbar__brand {
+    font-weight: 800; font-size: 18px; margin-right: 8px;
+    display: flex; align-items: center; gap: 6px; color: var(--ink);
+  }
+  .tab {
+    font-size: 16px; font-weight: 800;
+    padding: 11px 20px; border-radius: 999px;
+    background: transparent; color: var(--muted); box-shadow: none;
+  }
+  .tab:hover { background: #eef2f7; }
+  .tab--active { color: #fff; }
+  .tab[data-tab="teach-view"].tab--active { background: var(--indigo); }
+  .tab[data-tab="spark-view"].tab--active { background: var(--teal); }
+
+  /* Only the active view is shown. */
+  .view { display: none; }
+  .view--active { display: block; }
+
+  /* ════════════════ SPARK (the "cloud AI" tab) ════════════════
+     Ported from the AI + Kids "Spark" page. Spark is a kid-safe chatbot
+     powered by Google Gemini, reached through a Cloudflare Worker that
+     keeps the API key SERVER-SIDE. Unlike the Teachable AI tab, Spark
+     needs the internet — it already "learned" from huge amounts of text,
+     instead of learning only what you teach it. */
+  #spark-view {
+    --bg: #f1f5f9; --white: #fff; --border: #e2e8f0;
+    --ink-60: #64748b; --ink-25: #94a3b8;
+    --teal-d: #0a5b60; --teal-lt: #d7f0f1;
+    --f-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+  }
+  .spark-page { padding: 38px 0 70px; min-height: calc(100vh - 62px); }
+  .spark-page .wrap { max-width: 820px; margin: 0 auto; padding: 0 20px; }
+  .spark-intro { text-align: center; max-width: 640px; margin: 0 auto 22px; }
+  .spark-intro__badge { display:inline-flex;align-items:center;gap:7px;background:var(--teal-lt);color:var(--teal-d);border-radius:100px;padding:6px 14px;font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px }
+  .spark-intro__badge svg { width:14px;height:14px }
+  .spark-intro h1 { font-size: clamp(26px, 4vw, 38px); margin: 0 0 12px; color: var(--ink); line-height: 1.15; }
+  .spark-intro h1 em { color: var(--teal); font-style: italic; }
+  .spark-intro__sub { font-size: 1rem; color: var(--ink-60); line-height: 1.7; margin: 0; }
+  .spark-note { max-width: 760px; margin: 0 auto 22px; background:#fff; border:1px solid var(--border); border-left:5px solid var(--teal); border-radius:12px; padding:12px 16px; font-size:.9rem; color:#334155; line-height:1.55 }
+
+  .spark-chat { max-width:760px;margin:0 auto;background:var(--white);border:1.5px solid var(--border);border-radius:18px;box-shadow:0 12px 40px rgba(15,23,42,.06);display:flex;flex-direction:column;overflow:hidden }
+  .spark-chat__bar { display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border);background:var(--white) }
+  .spark-chat__title { display:flex;align-items:center;gap:9px;font-size:.85rem;font-weight:700;color:var(--ink) }
+  .spark-chat__dot { width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18) }
+  .spark-chat__clear { display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1.5px solid var(--border);color:var(--ink-60);font-size:.78rem;font-weight:700;padding:7px 13px;border-radius:100px;cursor:pointer;transition:border-color .15s,color .15s;box-shadow:none }
+  .spark-chat__clear:hover { border-color:var(--teal);color:var(--teal) }
+  .spark-stream { flex:1;overflow-y:auto;padding:22px 20px;display:flex;flex-direction:column;gap:18px;min-height:340px;max-height:54vh }
+  .spark-msg { display:flex;gap:12px;max-width:100% }
+  .spark-msg--user { flex-direction:row-reverse }
+  .spark-avatar { width:32px;height:32px;border-radius:9px;background:var(--teal-lt);color:var(--teal);display:grid;place-items:center;flex-shrink:0 }
+  .spark-avatar svg { width:17px;height:17px }
+  .spark-text { font-size:.95rem;line-height:1.65;border-radius:14px;padding:12px 16px;max-width:78% }
+  .spark-msg--bot .spark-text { background:var(--bg);color:var(--ink);border-bottom-left-radius:4px }
+  .spark-msg--user .spark-text { background:var(--teal);color:#fff;border-bottom-right-radius:4px }
+  .spark-text p { margin:0;color:inherit;font-size:inherit;line-height:1.65 }
+  .spark-text p+p { margin-top:9px }
+  .spark-text ul,.spark-text ol { margin:8px 0 8px 18px;display:flex;flex-direction:column;gap:4px }
+  .spark-text li { font-size:inherit;line-height:1.55;color:inherit }
+  .spark-text strong { font-weight:700;color:inherit }
+  .spark-text code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;background:rgba(15,23,42,.06);padding:1px 5px;border-radius:5px }
+  .spark-msg--user .spark-text code { background:rgba(255,255,255,.18) }
+  .spark-typing { display:inline-flex;gap:4px;padding:2px 0 }
+  .spark-typing i { width:6px;height:6px;border-radius:50%;background:var(--teal);display:inline-block;animation:sparkBounce .6s infinite alternate }
+  .spark-typing i:nth-child(2){ animation-delay:.15s }
+  .spark-typing i:nth-child(3){ animation-delay:.3s }
+  @keyframes sparkBounce { 0%{opacity:.25;transform:translateY(0)}100%{opacity:1;transform:translateY(-4px)} }
+  .spark-prompts { display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 16px }
+  .spark-chip { background:var(--white);border:1.5px solid var(--border);color:var(--ink);font-family:var(--f-ui);font-size:.82rem;font-weight:600;padding:8px 14px;border-radius:100px;cursor:pointer;transition:border-color .15s,background .15s,color .15s;box-shadow:none }
+  .spark-chip:hover { border-color:var(--teal);color:var(--teal);background:var(--teal-lt) }
+  .spark-composer { display:flex;align-items:flex-end;gap:10px;padding:14px 16px;border-top:1px solid var(--border);background:var(--white) }
+  .spark-textarea { flex:1;resize:none;border:1.5px solid var(--border);border-radius:12px;padding:11px 14px;font-family:var(--f-ui);font-size:.95rem;line-height:1.5;color:var(--ink);outline:none;min-height:46px;max-height:160px;transition:border-color .15s,box-shadow .15s }
+  .spark-textarea:focus { border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,124,130,.08) }
+  .spark-textarea:disabled { background:var(--bg);opacity:.7 }
+  .spark-textarea::placeholder { color:var(--ink-25) }
+  .spark-send-btn { background:var(--teal);color:#fff;border:none;border-radius:12px;width:46px;height:46px;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,transform .15s,opacity .15s;box-shadow:none }
+  .spark-send-btn:hover { background:var(--teal-d);transform:translateY(-1px) }
+  .spark-send-btn:disabled { opacity:.4;cursor:not-allowed;transform:none }
+  .spark-disclaimer { padding:14px 20px 18px;margin:0;font-size:.78rem;line-height:1.55;color:var(--ink-25);text-align:center }
+  @media (max-width:600px){
+    .spark-stream{padding:18px 14px;max-height:50vh}
+    .spark-text{max-width:84%}
+    .spark-prompts{padding:0 14px 14px}
+    .spark-composer{padding:12px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ TAB BAR (top of page) ═══════════════ -->
+<nav class="tabbar">
+  <div class="tabbar__inner">
+    <span class="tabbar__brand">🧠 AI Playground</span>
+    <button class="tab tab--active" data-tab="teach-view" type="button">🤖 Teachable AI</button>
+    <button class="tab" data-tab="spark-view" type="button">⭐ Spark</button>
+  </div>
+</nav>
+
+<!-- ═══════════ VIEW 1 — TEACHABLE AI (offline, learns only what you teach) ═══════════ -->
+<div id="teach-view" class="view view--active">
+
+<header>
+  <h1>🤖 Teachable AI</h1>
+  <p class="tagline">
+    This robot starts out knowing <b>nothing</b>. It learns <b>only</b> from the
+    examples you give it. Teach it, then ask it questions!
+  </p>
+
+  <div id="status" class="loading">
+    <span class="spinner"></span>
+    <span id="status-text">Waking up the AI brain… (the first time, this downloads a small file)</span>
+  </div>
+
+  <details class="explainer">
+    <summary>🧠 How does the robot think? (click me)</summary>
+    <p>
+      The robot can't read words like we do, so it turns every sentence into a
+      list of numbers called an <b>embedding</b>. The clever part: sentences that
+      <b>mean</b> the same thing get <b>similar</b> numbers — even if the words are
+      different. So <i>"2 times 2"</i> and <i>"two multiplied by two"</i> end up
+      almost the same.
+    </p>
+    <p>
+      To answer your question, the robot compares it to <b>everything you taught
+      it</b> and picks the closest match in meaning. The match strength is the
+      <b>confidence</b> score. If nothing you taught is close, it still guesses —
+      but with <b>low confidence</b>, so you can catch it being confidently wrong!
+    </p>
+    <p>
+      There's no hidden knowledge and no internet lookup. The robot only knows
+      what <b>you</b> teach it — mistakes included. 🙂
+    </p>
+  </details>
+</header>
+
+<main>
+  <!-- ============================ TEACH ============================ -->
+  <section class="card teach">
+    <h2>📚 Teach the AI</h2>
+    <p class="hint">Give it a question and the answer you want it to remember.</p>
+
+    <label for="teach-q">Question</label>
+    <input id="teach-q" type="text" placeholder="e.g.  2 times 2" autocomplete="off" />
+
+    <label for="teach-a">Answer it should give</label>
+    <input id="teach-a" type="text" placeholder="e.g.  4" autocomplete="off" />
+
+    <button id="teach-btn" class="btn-primary" disabled>➕ Teach it!</button>
+
+    <div class="known-head">
+      <h3>What it knows</h3>
+      <span class="hint" id="count-label">(0 things)</span>
+    </div>
+    <ul id="known-list"></ul>
+
+    <div class="toolbar">
+      <button id="starter-btn" class="btn-small" disabled>✨ Load example pack</button>
+      <button id="save-btn" class="btn-small">💾 Save to file</button>
+      <button id="load-btn" class="btn-small">📂 Load from file</button>
+      <button id="forget-btn" class="btn-small danger">🗑️ Forget everything</button>
+      <input id="file-input" type="file" accept="application/json,.json" hidden />
+    </div>
+  </section>
+
+  <!-- ============================= ASK ============================= -->
+  <section class="card ask">
+    <h2>💬 Ask the AI</h2>
+    <p class="hint">Ask in your own words — it doesn't need the exact wording you taught.</p>
+
+    <label for="ask-q">Your question</label>
+    <input id="ask-q" type="text" placeholder="e.g.  what is two multiplied by two" autocomplete="off" />
+
+    <button id="ask-btn" class="btn-primary" disabled>🤔 Ask!</button>
+
+    <div id="answer-area">
+      <div class="placeholder">
+        <span class="big-emoji">🤖</span>
+        Teach me something first, then ask me a question!
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Runs entirely in your browser • No accounts • No API keys • Works offline after the first load
+</footer>
+
+</div><!-- /#teach-view -->
+
+<!-- ═══════════ VIEW 2 — SPARK (cloud AI, powered by Google Gemini) ═══════════ -->
+<div id="spark-view" class="view">
+  <section class="spark-page">
+    <div class="wrap">
+
+      <div class="spark-intro">
+        <div class="spark-intro__badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14 8H20L15 12L17 18L12 14L7 18L9 12L4 8H10L12 2Z"/></svg>
+          Meet Spark
+        </div>
+        <h1>Your AI <em>learning buddy</em></h1>
+        <p class="spark-intro__sub">Spark is a kid-safe AI assistant built for curious minds in grades K&ndash;8. Ask about how AI works, get help with science, spark creative ideas, or pick up smart learning tips.</p>
+      </div>
+
+      <div class="spark-note">
+        💡 <b>A different kind of AI!</b> The <b>Teachable AI</b> tab learns <em>only</em> what you teach it and runs offline in your browser.
+        <b>Spark</b> is a <b>cloud AI</b> (Google Gemini) that already learned from huge amounts of text on the internet — so it needs a connection to think.
+      </div>
+
+      <div class="spark-chat" data-spark-root>
+        <div class="spark-chat__bar">
+          <div class="spark-chat__title">
+            <span class="spark-chat__dot"></span>
+            Spark is online
+          </div>
+          <button type="button" class="spark-chat__clear" data-spark-clear>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+            New chat
+          </button>
+        </div>
+
+        <div class="spark-stream" data-spark-stream></div>
+
+        <div class="spark-prompts" data-spark-prompts></div>
+
+        <form class="spark-composer" data-spark-form>
+          <textarea
+            class="spark-textarea"
+            data-spark-input
+            rows="1"
+            placeholder="Ask Spark anything..."
+            autocomplete="off"></textarea>
+          <button type="submit" class="spark-send-btn" data-spark-send aria-label="Send message">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </form>
+
+        <p class="spark-disclaimer">Spark is an AI and can make mistakes. Always double-check important facts, and never share personal information like your full name, address, or school.</p>
+      </div>
+    </div>
+  </section>
+</div><!-- /#spark-view -->
+
+<!-- ════════════════════════════════════════════════════════════════════
+     THE BRAIN. Everything below is the logic, with comments written for
+     students. It's a "module" script so we can import the AI library.
+     ════════════════════════════════════════════════════════════════════ -->
+<script type="module">
+
+/* We load a small, free AI library called Transformers.js straight from a
+   public code host (jsDelivr). It runs the model inside the browser — there
+   is no server and no API key. */
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+
+/* Settings that make this work well from a plain file and keep the model
+   cached for offline use. */
+env.allowLocalModels = false;          // always fetch the model from the web (then cache it)
+env.useBrowserCache = true;            // remember the downloaded model for next time (offline!)
+env.backends.onnx.wasm.numThreads = 1; // single-thread = works without special server settings
+env.backends.onnx.wasm.proxy = false;  // run in the page (not a worker) = friendliest to local files
+
+/*
+  ───────────────────────────────────────────────────────────────────────
+  WHAT IS AN "EMBEDDING"?  (plain-language explanation for students)
+  ───────────────────────────────────────────────────────────────────────
+  A computer doesn't understand words the way we do. So we turn each piece
+  of text into a list of numbers — like giving every sentence its own
+  "address" in a giant space of meanings.
+
+  The magic: sentences that MEAN the same thing get addresses close
+  together, even when the words are totally different. For example,
+  "2 times 2" and "two multiplied by two" land in almost the same spot.
+
+  This list of numbers is the EMBEDDING. Our model turns any text into a
+  list of 384 numbers. We never have to understand those numbers ourselves —
+  we just compare them to each other.
+  ───────────────────────────────────────────────────────────────────────
+*/
+
+let embedder = null;     // the model that turns text into number-lists (embeddings)
+let modelReady = false;  // becomes true once the AI brain has loaded
+
+/* Turn a piece of text into its embedding (a list of 384 numbers).
+   'mean' pooling + 'normalize' just means: give back one tidy, fair list
+   of numbers that represents the whole sentence. */
+async function embed(text) {
+  const output = await embedder(text, { pooling: 'mean', normalize: true });
+  return Array.from(output.data); // a plain array of numbers
+}
+
+/*
+  ───────────────────────────────────────────────────────────────────────
+  WHAT IS "COSINE SIMILARITY"?  (plain-language explanation)
+  ───────────────────────────────────────────────────────────────────────
+  Once two sentences are number-lists, we can picture each one as an ARROW
+  pointing somewhere. Cosine similarity measures whether two arrows point
+  in the SAME DIRECTION:
+
+      • same direction      -> score near  1   (very similar meaning)
+      • at right angles      -> score near  0   (unrelated)
+      • opposite directions  -> score near -1   (opposite-ish)
+
+  To answer a question, the robot makes an arrow for the question, then
+  finds the taught example whose arrow points the most-same way. That
+  example's answer is the robot's best guess, and the score is how
+  confident it is.
+  ───────────────────────────────────────────────────────────────────────
+*/
+function cosineSimilarity(a, b) {
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot   += a[i] * b[i];   // how much the two arrows agree
+    normA += a[i] * a[i];   // length of arrow A
+    normB += b[i] * b[i];   // length of arrow B
+  }
+  // divide by the lengths so only the DIRECTION matters, not the size
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB) + 1e-8);
+}
+
+/*
+  HOW DOES IT "LEARN"?
+  There is no slow "training" here. The robot simply REMEMBERS every example
+  you give it (each one stored as its embedding-arrow). To answer something
+  new, it compares your question to everything it remembers and picks the
+  closest match. Add an example and it instantly knows more; delete one and
+  it instantly forgets. It only ever knows what YOU taught it.
+*/
+
+// ─────────────────────────── THE MEMORY ───────────────────────────
+// Every taught example looks like:  { id, question, answer, embedding }
+let examples = [];
+let lastQuery = null;   // the most recent question asked (so we can refresh the answer when knowledge changes)
+let renderSeq = 0;      // counts answer requests so only the NEWEST one is allowed to draw (avoids stale answers)
+const STORAGE_KEY = 'teachable-ai-examples';
+
+// Save the whole memory (including embeddings) so a page reload is instant.
+function saveToStorage() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(examples)); } catch (e) { /* storage full / blocked — ignore */ }
+}
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) examples = JSON.parse(raw);
+  } catch (e) { examples = []; }
+}
+
+// A unique id for each example.
+function newId() {
+  return (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+}
+
+// Make user text safe to drop into the page (so a stray "<" can't break things).
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+// ───────────────────── TEACHING (add / update) ─────────────────────
+async function teach(question, answer) {
+  question = question.trim();
+  answer = answer.trim();
+  if (!question || !answer) return;
+
+  const embedding = await embed(question); // remember the question as an arrow
+
+  // If the SAME question was taught before, update its answer instead of
+  // adding a duplicate. This makes "teach it a wrong answer" crisp: the old
+  // answer is simply replaced.
+  const existing = examples.find(e => e.question.trim().toLowerCase() === question.toLowerCase());
+  if (existing) {
+    existing.answer = answer;
+    existing.embedding = embedding;
+  } else {
+    examples.push({ id: newId(), question, answer, embedding });
+  }
+
+  saveToStorage();
+  renderKnownList();
+  refreshAnswerIfShowing(); // if an answer is on screen, update it live
+}
+
+function deleteExample(id) {
+  examples = examples.filter(e => e.id !== id);
+  saveToStorage();
+  renderKnownList();
+  refreshAnswerIfShowing();
+}
+
+function forgetEverything() {
+  if (examples.length && !confirm('Forget everything the AI has learned? This cannot be undone.')) return;
+  examples = [];
+  lastQuery = null;
+  saveToStorage();
+  renderKnownList();
+  renderPlaceholder();
+}
+
+// ───────────────────────────── ASKING ─────────────────────────────
+// Compare the question to every taught example and rank them by similarity.
+async function ask(query) {
+  const queryEmbedding = await embed(query);
+  const ranked = examples.map(ex => ({
+    example: ex,
+    score: cosineSimilarity(queryEmbedding, ex.embedding)
+  }));
+  ranked.sort((a, b) => b.score - a.score); // best match first
+  return ranked;
+}
+
+// ──────────────────────────── DRAWING ─────────────────────────────
+const $ = id => document.getElementById(id);
+
+function renderKnownList() {
+  const list = $('known-list');
+  $('count-label').textContent = '(' + examples.length + (examples.length === 1 ? ' thing)' : ' things)');
+
+  if (examples.length === 0) {
+    list.innerHTML = '<li class="empty-note">Nothing yet — the AI is a blank slate. Teach it something! 👆</li>';
+    return;
+  }
+
+  list.innerHTML = examples.map(ex => `
+    <li>
+      <span class="qa">
+        <span class="q">"${escapeHtml(ex.question)}"</span>
+        <span class="arrow">→</span>
+        <span class="a">"${escapeHtml(ex.answer)}"</span>
+      </span>
+      <button class="del" data-id="${ex.id}" title="Delete this example" aria-label="Delete">✕</button>
+    </li>
+  `).join('');
+}
+
+function renderPlaceholder() {
+  $('answer-area').innerHTML = `
+    <div class="placeholder">
+      <span class="big-emoji">🤖</span>
+      ${examples.length === 0
+        ? "I don't know anything yet! Teach me something first. 👈"
+        : "Ask me a question above and I'll find my best match."}
+    </div>`;
+}
+
+// Turn a similarity score (roughly -1..1) into a friendly 0–100% number.
+function toPercent(score) {
+  return Math.max(0, Math.min(100, Math.round(score * 100)));
+}
+// Buckets that decide the color + message.
+// These cut-offs are tuned to how this particular model actually scores short
+// question-and-answer text: a good "same meaning, different words" match lands
+// around 0.45–0.65, while a question it was never taught scores well under 0.30.
+function confidenceClass(score) { return score >= 0.45 ? 'high' : score >= 0.30 ? 'med' : 'low'; }
+function confidenceName(score)  { return score >= 0.45 ? 'Pretty sure!' : score >= 0.30 ? 'I think so…' : 'Just a wild guess 🤷'; }
+
+// Draw the full answer + the "why" explanation.
+// reason = 'asked'  -> the user just asked
+// reason = 'changed' -> knowledge changed, so we re-ran the last question
+function renderAnswer(ranked, query, reason) {
+  const area = $('answer-area');
+
+  if (ranked.length === 0) {
+    area.innerHTML = `
+      <div class="answer-card low">
+        <div class="answer-label">Hmm…</div>
+        <div class="answer-big">🤔 I don't know!</div>
+        <p>You haven't taught me anything yet, so I have nothing to compare your
+        question to. Teach me some examples on the left, then ask again!</p>
+      </div>`;
+    return;
+  }
+
+  const best = ranked[0];
+  const cls = confidenceClass(best.score);
+  const pct = toPercent(best.score);
+
+  const changedBadge = reason === 'changed'
+    ? `<div class="changed-badge">🔄 My knowledge changed — here's my new answer to "${escapeHtml(query)}"</div>`
+    : '';
+
+  // Echo the question back (the input box gets cleared the moment you ask, so this keeps it visible).
+  const askedLine = reason === 'asked'
+    ? `<div class="asked-q">You asked: <b>"${escapeHtml(query)}"</b></div>`
+    : '';
+
+  const lowWarning = cls === 'low'
+    ? `<div class="warn-banner">⚠️ I was never really taught about this. This is only my closest guess —
+       and it could be totally wrong! Teach me the right answer so I get smarter.</div>`
+    : '';
+
+  // The runners-up (so kids can see ALL the scores, not just the winner).
+  const runners = ranked.slice(0, 4).map(r => {
+    const p = toPercent(r.score);
+    return `
+      <div class="runner">
+        <span class="r-qa">"${escapeHtml(r.example.question)}" → "${escapeHtml(r.example.answer)}"</span>
+        <span class="r-pct">${p}%</span>
+        <span class="r-bar"><span class="r-fill" style="width:${p}%"></span></span>
+      </div>`;
+  }).join('');
+
+  area.innerHTML = `
+    <div class="answer-card ${cls}">
+      ${changedBadge}
+      ${askedLine}
+      <div class="answer-label">My answer</div>
+      <div class="answer-big">${escapeHtml(best.example.answer)}</div>
+
+      <div class="conf-row">
+        <span class="conf-name">${confidenceName(best.score)}</span>
+        <span class="conf-pct">${pct}%</span>
+      </div>
+      <div class="conf-bar"><div class="conf-fill" style="width:${pct}%"></div></div>
+
+      ${lowWarning}
+
+      <div class="why">
+        <p>🔎 <b>Why I said that:</b> your question is closest in meaning to something you taught me:</p>
+        <div class="matched-box">
+          <span class="q">"${escapeHtml(best.example.question)}"</span>
+          <span class="arrow">→</span>
+          <span class="a">"${escapeHtml(best.example.answer)}"</span>
+        </div>
+        <p style="margin-top:10px">Even if the words were different, the <b>meaning</b> matched ${pct}%.</p>
+      </div>
+
+      ${ranked.length > 1 ? `
+      <details class="runners">
+        <summary>See how I scored every example</summary>
+        ${runners}
+      </details>` : ''}
+    </div>`;
+}
+
+// If an answer is currently displayed, re-run the last question so kids SEE
+// the answer change the instant they add or remove an example.
+async function refreshAnswerIfShowing() {
+  if (!lastQuery || !modelReady) return;
+  const myId = ++renderSeq;                 // claim "newest request" so a later ask can cancel this one
+  if (examples.length === 0) { renderPlaceholder(); return; }
+  const ranked = await ask(lastQuery);
+  if (myId !== renderSeq) return;           // something newer happened while we were thinking — don't overwrite it
+  renderAnswer(ranked, lastQuery, 'changed');
+}
+
+// ───────────────────────── SAVE / LOAD FILE ───────────────────────
+// We save only the question/answer pairs — a small, human-readable file the
+// kids "own". The embeddings get rebuilt when the file is loaded back in.
+function saveToFile() {
+  if (examples.length === 0) { alert("There's nothing to save yet — teach the AI something first!"); return; }
+  const data = {
+    app: 'teachable-ai',
+    version: 1,
+    examples: examples.map(e => ({ question: e.question, answer: e.answer }))
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'my-ai-brain.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function loadFromFile(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch (e) { alert("That file doesn't look right — I couldn't read it."); return; }
+
+  const incoming = Array.isArray(data) ? data : data.examples;
+  if (!Array.isArray(incoming)) { alert("That file doesn't contain any examples."); return; }
+
+  if (examples.length && !confirm('Replace what the AI currently knows with the examples from this file?')) return;
+
+  setStatus('loading', 'Reading your examples and rebuilding the AI brain…');
+  examples = [];
+  for (const item of incoming) {
+    if (item && item.question && item.answer) {
+      examples.push({
+        id: newId(),
+        question: String(item.question),
+        answer: String(item.answer),
+        embedding: await embed(String(item.question)) // rebuild the arrow
+      });
+    }
+  }
+  saveToStorage();
+  renderKnownList();
+  refreshAnswerIfShowing();
+  setStatus('ready', `✅ Loaded ${examples.length} example${examples.length === 1 ? '' : 's'}!`);
+}
+
+// A small starter pack so a teacher can demo instantly.
+const STARTER_PACK = [
+  { question: '2 times 2', answer: '4' },
+  { question: '2 plus 2', answer: '4' },
+  { question: 'what color is the sky', answer: 'blue' },
+  { question: 'what is the capital of France', answer: 'Paris' },
+  { question: 'how many legs does a spider have', answer: '8' },
+];
+async function loadStarterPack() {
+  setStatus('loading', 'Adding the example pack…');
+  for (const item of STARTER_PACK) {
+    // skip ones already taught (by question)
+    if (!examples.some(e => e.question.toLowerCase() === item.question.toLowerCase())) {
+      examples.push({ id: newId(), question: item.question, answer: item.answer, embedding: await embed(item.question) });
+    }
+  }
+  saveToStorage();
+  renderKnownList();
+  refreshAnswerIfShowing();
+  setStatus('ready', '✅ Example pack added! Try asking in your own words.');
+}
+
+// ─────────────────────────── STATUS PILL ──────────────────────────
+function setStatus(kind, text) {
+  const el = $('status');
+  el.className = kind;
+  $('status-text').textContent = text;
+  // show the spinner only while loading
+  el.querySelector('.spinner')?.style.setProperty('display', kind === 'loading' ? 'block' : 'none');
+}
+
+// ───────────────────── WIRE UP THE BUTTONS ────────────────────────
+function wireEvents() {
+  // Teach
+  const doTeach = () => {
+    const q = $('teach-q').value, a = $('teach-a').value;
+    if (!q.trim() || !a.trim()) return;
+    teach(q, a);
+    $('teach-q').value = '';
+    $('teach-a').value = '';
+    $('teach-q').focus();
+  };
+  $('teach-btn').addEventListener('click', doTeach);
+  $('teach-q').addEventListener('keydown', e => { if (e.key === 'Enter') $('teach-a').focus(); });
+  $('teach-a').addEventListener('keydown', e => { if (e.key === 'Enter') doTeach(); });
+
+  // Ask
+  const doAsk = async () => {
+    const q = $('ask-q').value.trim();
+    if (!q) return;
+    $('ask-q').value = '';                   // clear the box so you can type a new question right away
+    $('ask-q').focus();
+    const myId = ++renderSeq;               // claim "newest request"
+    if (examples.length === 0) { lastQuery = q; renderAnswer([], q, 'asked'); return; }
+    lastQuery = q;
+    setStatus('loading', 'Thinking…');
+    const ranked = await ask(q);
+    if (myId !== renderSeq) return;         // a newer question arrived while thinking — drop this stale result
+    renderAnswer(ranked, q, 'asked');
+    setStatus('ready', '✅ Ready!');
+  };
+  $('ask-btn').addEventListener('click', doAsk);
+  $('ask-q').addEventListener('keydown', e => { if (e.key === 'Enter') doAsk(); });
+
+  // Delete (event delegation on the list)
+  $('known-list').addEventListener('click', e => {
+    const btn = e.target.closest('.del');
+    if (btn) deleteExample(btn.dataset.id);
+  });
+
+  // Toolbar
+  $('forget-btn').addEventListener('click', forgetEverything);
+  $('starter-btn').addEventListener('click', loadStarterPack);
+  $('save-btn').addEventListener('click', saveToFile);
+  $('load-btn').addEventListener('click', () => $('file-input').click());
+  $('file-input').addEventListener('change', e => {
+    if (e.target.files[0]) loadFromFile(e.target.files[0]);
+    e.target.value = ''; // allow loading the same file again later
+  });
+}
+
+// ───────────────────────────── START ──────────────────────────────
+async function init() {
+  loadFromStorage();   // bring back anything taught in a previous visit
+  renderKnownList();
+  renderPlaceholder();
+  wireEvents();
+
+  try {
+    // Load the sentence-embedding model. 'all-MiniLM-L6-v2' is small and fast
+    // and is great at telling whether two sentences mean the same thing.
+    setStatus('loading', 'Waking up the AI brain… (first time downloads ~25 MB)');
+    embedder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
+
+    // Warm it up once so the first real question is quick.
+    await embed('hello');
+
+    // Some saved/old examples might not have an embedding yet — build any missing.
+    for (const ex of examples) {
+      if (!ex.embedding) ex.embedding = await embed(ex.question);
+    }
+    saveToStorage();
+
+    modelReady = true;
+    $('teach-btn').disabled = false;
+    $('ask-btn').disabled = false;
+    $('starter-btn').disabled = false;
+    setStatus('ready', '✅ Ready! I start out knowing nothing — teach me something!');
+  } catch (err) {
+    console.error(err);
+    setStatus('error', '⚠️ Could not load the AI brain. Check your internet for the first load, or run a local server (see the note at the top of this file).');
+  }
+}
+
+init();
+</script>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     SPARK — the cloud-AI chat engine (ported from AI + Kids).
+     This is a CLASSIC script (not a module) so it stays isolated from the
+     Teachable AI brain above. Spark talks to a Cloudflare Worker, which
+     holds the Google Gemini API key server-side (never in this file).
+     NOTE: the Worker only answers requests from approved web addresses
+     (aipluskids.org and http://localhost:3000). To use Spark on a NEW
+     site, add that site's address to ALLOWED_ORIGINS in spark-worker.js.
+     ════════════════════════════════════════════════════════════════════ -->
+<script>
+/* The Gemini API key lives ONLY on the Cloudflare Worker (server-side),
+   never in this file. This is the deployed Worker URL. */
+const SPARK = {
+  workerUrl: 'https://spark-proxy.n4dwdnrcvt.workers.dev',
+};
+
+const WELCOME =
+  "Hi there! I'm **Spark**, your AI learning buddy. I can explain how AI works, help with science questions, spark creative ideas, and share learning tips. What would you like to explore today?";
+
+const STARTERS = [
+  'What is artificial intelligence?',
+  'How does a computer learn?',
+  'Help me write a short story',
+  'Give me a fun science fact',
+  'How can I use AI safely?',
+];
+
+/* ─── tiny, safe markdown renderer ─────────────────────────── */
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function renderMarkdown(text) {
+  const lines = escapeHtml(text).split('\n');
+  let html = '';
+  let listType = null; // 'ul' | 'ol' | null
+
+  const closeList = () => { if (listType) { html += `</${listType}>`; listType = null; } };
+
+  const inline = (s) => s
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*(?!\*)([^*]+?)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/`([^`]+?)`/g, '<code>$1</code>');
+
+  for (let raw of lines) {
+    const line = raw.trimEnd();
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+
+    if (ul) {
+      if (listType !== 'ul') { closeList(); html += '<ul>'; listType = 'ul'; }
+      html += `<li>${inline(ul[1])}</li>`;
+    } else if (ol) {
+      if (listType !== 'ol') { closeList(); html += '<ol>'; listType = 'ol'; }
+      html += `<li>${inline(ol[1])}</li>`;
+    } else if (line.trim() === '') {
+      closeList();
+    } else {
+      closeList();
+      html += `<p>${inline(line)}</p>`;
+    }
+  }
+  closeList();
+  return html || `<p>${inline(escapeHtml(''))}</p>`;
+}
+
+/* ─── Spark chat controller ────────────────────────────────── */
+class SparkChat {
+  constructor(root) {
+    this.root      = root;
+    this.stream    = root.querySelector('[data-spark-stream]');
+    this.form      = root.querySelector('[data-spark-form]');
+    this.input     = root.querySelector('[data-spark-input]');
+    this.sendBtn   = root.querySelector('[data-spark-send]');
+    this.clearBtn  = root.querySelector('[data-spark-clear]');
+    this.prompts   = root.querySelector('[data-spark-prompts]');
+
+    this.history   = [];
+    this.busy      = false;
+
+    this.bindEvents();
+    this.reset();
+  }
+
+  bindEvents() {
+    this.form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.submit();
+    });
+
+    // Enter to send, Shift+Enter for newline
+    this.input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.submit();
+      }
+    });
+
+    // auto-grow textarea
+    this.input.addEventListener('input', () => this.autoGrow());
+
+    if (this.clearBtn) {
+      this.clearBtn.addEventListener('click', () => this.reset());
+    }
+
+    if (this.prompts) {
+      this.prompts.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-prompt]');
+        if (!chip) return;
+        this.input.value = chip.dataset.prompt;
+        this.autoGrow();
+        this.submit();
+      });
+    }
+  }
+
+  autoGrow() {
+    this.input.style.height = 'auto';
+    this.input.style.height = Math.min(this.input.scrollHeight, 160) + 'px';
+  }
+
+  reset() {
+    this.history = [];
+    this.stream.innerHTML = '';
+    this.addMessage('bot', WELCOME);
+    this.renderStarters();
+    this.input.value = '';
+    this.autoGrow();
+    this.input.focus();
+  }
+
+  renderStarters() {
+    if (!this.prompts) return;
+    this.prompts.innerHTML = STARTERS
+      .map(p => `<button type="button" class="spark-chip" data-prompt="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+      .join('');
+    this.prompts.style.display = 'flex';
+  }
+
+  hideStarters() {
+    if (this.prompts) this.prompts.style.display = 'none';
+  }
+
+  addMessage(role, text) {
+    const row = document.createElement('div');
+    row.className = `spark-msg spark-msg--${role}`;
+
+    if (role === 'bot') {
+      row.innerHTML = `
+        <div class="spark-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14 8H20L15 12L17 18L12 14L7 18L9 12L4 8H10L12 2Z"/></svg>
+        </div>
+        <div class="spark-text"></div>`;
+      row.querySelector('.spark-text').innerHTML = renderMarkdown(text);
+    } else {
+      row.innerHTML = `<div class="spark-text"></div>`;
+      row.querySelector('.spark-text').textContent = text;
+    }
+
+    this.stream.appendChild(row);
+    this.scrollDown();
+    return row.querySelector('.spark-text');
+  }
+
+  showTyping() {
+    const row = document.createElement('div');
+    row.className = 'spark-msg spark-msg--bot';
+    row.innerHTML = `
+      <div class="spark-avatar" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14 8H20L15 12L17 18L12 14L7 18L9 12L4 8H10L12 2Z"/></svg>
+      </div>
+      <div class="spark-text"><span class="spark-typing"><i></i><i></i><i></i></span></div>`;
+    this.stream.appendChild(row);
+    this.scrollDown();
+    return row;
+  }
+
+  scrollDown() {
+    this.stream.scrollTop = this.stream.scrollHeight;
+  }
+
+  setBusy(state) {
+    this.busy = state;
+    this.sendBtn.disabled = state;
+    this.input.disabled = state;
+  }
+
+  async submit() {
+    const text = this.input.value.trim();
+    if (!text || this.busy) return;
+
+    this.hideStarters();
+    this.addMessage('user', text);
+    this.history.push({ role: 'user', parts: [{ text }] });
+
+    this.input.value = '';
+    this.autoGrow();
+    this.setBusy(true);
+
+    const typingRow = this.showTyping();
+    let target = null;
+
+    try {
+      const reply = await this.streamReply((token, full) => {
+        if (!target) {
+          typingRow.remove();
+          target = this.addMessage('bot', '');
+        }
+        target.innerHTML = renderMarkdown(full);
+        this.scrollDown();
+      });
+
+      if (!target) {
+        typingRow.remove();
+        target = this.addMessage('bot', '');
+      }
+      const finalText = reply || "Hmm, I didn't catch that. Could you try asking again?";
+      target.innerHTML = renderMarkdown(finalText);
+      this.history.push({ role: 'model', parts: [{ text: finalText }] });
+
+    } catch (err) {
+      console.error('Spark error:', err);
+      typingRow.remove();
+      const msg = this.errorMessage(err);
+      this.addMessage('bot', msg);
+      // drop the failed user turn so retry stays clean
+      this.history.pop();
+    } finally {
+      this.setBusy(false);
+      this.input.focus();
+      this.scrollDown();
+    }
+  }
+
+  errorMessage(err) {
+    const m = String(err && err.message || err);
+    if (m.includes('429')) return "I'm getting a lot of questions right now! Please wait a moment and try again.";
+    if (m.includes('40'))  return "Something went wrong reaching my brain. Please try again in a moment.";
+    if (m.toLowerCase().includes('failed to fetch') || m.toLowerCase().includes('network'))
+      return "I can't connect right now. Please check your internet connection and try again.";
+    return "Oops! Something went wrong. Please try again in a moment.";
+  }
+
+  /* Stream a response via the Cloudflare Worker, calling onToken(token, fullSoFar).
+     The worker holds the API key and adds the system prompt + safety settings. */
+  async streamReply(onToken) {
+    const res = await fetch(SPARK.workerUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ history: this.history }),
+    });
+
+    if (!res.ok) throw new Error(`API ${res.status}`);
+
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';   // holds incomplete SSE lines across chunks
+    let full   = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();   // keep the (possibly incomplete) last line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const payload = line.slice(6).trim();
+        if (!payload || payload === '[DONE]') continue;
+
+        try {
+          const json   = JSON.parse(payload);
+          const token  = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const reason = json?.candidates?.[0]?.finishReason;
+          if (token) { full += token; onToken(token, full); }
+          if (reason && reason !== 'STOP' && reason !== 'MAX_TOKENS') {
+            full += "\n\nI can't help with that, but I'm happy to answer other questions!";
+            onToken('', full);
+          }
+        } catch (_) { /* partial JSON across chunks — ignore */ }
+      }
+    }
+    return full;
+  }
+}
+
+/* ─── boot Spark ───────────────────────────────────────────── */
+function bootSpark() {
+  const root = document.querySelector('[data-spark-root]');
+  if (root) window.__sparkChat = new SparkChat(root);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootSpark);
+else bootSpark();
+</script>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     TAB SWITCHING — show one view at a time, highlight the active tab.
+     ════════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+  const tabs  = document.querySelectorAll('.tab');
+  const views = document.querySelectorAll('.view');
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    const target = tab.dataset.tab;
+    tabs.forEach(t => t.classList.toggle('tab--active', t === tab));
+    views.forEach(v => v.classList.toggle('view--active', v.id === target));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // When opening Spark, focus its box and fix the textarea height
+    // (it can't be measured correctly while the tab is hidden).
+    if (target === 'spark-view' && window.__sparkChat) {
+      const i = window.__sparkChat.input;
+      i.focus();
+      i.style.height = 'auto';
+      i.style.height = Math.min(i.scrollHeight, 160) + 'px';
+    }
+  }));
+})();
+</script>
+</body>
+</html>
